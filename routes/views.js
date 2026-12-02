@@ -166,10 +166,33 @@ router.get('/api/recording/:uniqueid', async (req, res) => {
       });
     }
     
+    // Звонок с переводом записан несколькими файлами (общий linkedid) — отдаём склейку.
+    // ?single=1 — вернуть только файл этого uniqueid, как раньше.
+    if (!req.query.single) {
+      try {
+        const { listParts, mergeParts } = require('../recording-merge');
+        const { linkedid, parts } = await listParts(execute, uniqueid);
+        if (parts.length > 1) {
+          const merged = await mergeParts(linkedid, parts);
+          logger.info(`[Recording API] Склейка ${parts.length} частей linkedid=${linkedid}: ${merged}`);
+          res.set('X-Recording-Parts', String(parts.length));
+          res.set('X-Recording-Linkedid', String(linkedid));
+          return res.sendFile(merged, (err) => {
+            if (err && !res.headersSent) {
+              logger.error(`[Recording API] Ошибка отправки склейки:`, err);
+              res.status(500).json({ success: false, error: 'Ошибка при отправке файла' });
+            }
+          });
+        }
+      } catch (mergeError) {
+        logger.error(`[Recording API] Склейка не удалась, отдаю одиночный файл:`, mergeError);
+      }
+    }
+
     // Ищем запись в CDR по uniqueid
     const [results] = await execute(`
-      SELECT recordingfile, calldate 
-      FROM asteriskcdrdb.cdr 
+      SELECT recordingfile, calldate
+      FROM asteriskcdrdb.cdr
       WHERE uniqueid = ? AND recordingfile != '' AND recordingfile IS NOT NULL
       LIMIT 1
     `, [uniqueid]);

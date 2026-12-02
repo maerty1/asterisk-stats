@@ -210,3 +210,5 @@ update_screenshots.sh
 .cursor/skills/
 .cursor/cache/
 .cursor/tmp/
+# склейки записей звонков с переводом (recording-merge.js)
+cache/
